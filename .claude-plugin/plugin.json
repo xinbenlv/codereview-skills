@@ -1,0 +1,26 @@
+{
+  "name": "codereview",
+  "version": "2.0.0",
+  "description": "Comprehensive code review skills with an orchestrator for triage/routing and 11 specialist sub-skills for security, correctness, API, data, concurrency, performance, observability, testing, style, and configuration analysis.",
+  "author": {
+    "name": "Zainan Victor Zhou",
+    "url": "https://github.com/xinbenlv"
+  },
+  "repository": "https://github.com/xinbenlv/codereview-skills",
+  "license": "MIT",
+  "keywords": [
+    "code-review",
+    "pull-request",
+    "pr-review",
+    "security",
+    "architecture",
+    "performance",
+    "testing",
+    "observability",
+    "coderabbit",
+    "bugbot",
+    "greptile",
+    "google",
+    "best-practices"
+  ]
+}
