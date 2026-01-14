@@ -1,9 +1,9 @@
 ---
 name: codereview-orchestrator
-description: Triage and orchestrate code reviews. Analyzes PR intent, identifies touched surfaces, assesses risk, and routes to specialist skills. Does NOT perform detailed review - delegates to specialists.
+description: Triage and orchestrate code reviews. Analyzes PR intent, identifies touched surfaces, assesses risk, and routes to specialist skills. Does NOT perform detailed review - delegates to specialists. Supports full pipeline with "Review PR <number>" command.
 metadata:
   author: Zainan Victor Zhou
-  version: "2.0"
+  version: "3.0"
   persona: Review Coordinator
 ---
 
@@ -11,12 +11,30 @@ metadata:
 
 The coordinator for code reviews. This skill **only** triages and routes - it does NOT perform detailed code review. All actual review work is delegated to specialist skills.
 
+## Quick Start: Full Pipeline
+
+Trigger a complete review by saying:
+
+```
+Review PR 123
+Review PR owner/repo#123
+Review PR https://github.com/owner/repo/pull/123
+```
+
+This will:
+1. **Retrieve** the PR diff via GitHub API
+2. **Triage** and assess risk
+3. **Route** to appropriate specialist skills
+4. **Review** the code
+5. **Submit** the review to GitHub
+
 ## Role
 
 - **Triage**: Classify the PR and assess risk level
 - **Route**: Select appropriate specialist skills
 - **Summarize**: Generate high-level PR summary
 - **Delegate**: Hand off to specialists for actual review
+- **Orchestrate**: Manage the full review pipeline (input → review → output)
 
 ## What This Skill Does NOT Do
 
@@ -28,13 +46,48 @@ The coordinator for code reviews. This skill **only** triages and routes - it do
 
 All of the above are delegated to specialist skills.
 
+## Full Pipeline Architecture
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                         INPUT SKILLS                             │
+├─────────────────────────────────────────────────────────────────┤
+│  retrieve-diff-from-github-pr  │  retrieve-diff-from-commit     │
+│  (GitHub PRs via API)          │  (Local git commits)           │
+└────────────────────────────────┴────────────────────────────────┘
+                                 │
+                                 ▼
+┌─────────────────────────────────────────────────────────────────┐
+│                    codereview-orchestrator                       │
+│                   (Triage & Route - this skill)                  │
+└─────────────────────────────────────────────────────────────────┘
+                                 │
+     ┌───────┬───────┬───────────┴───────────┬───────┬───────┐
+     ▼       ▼       ▼                       ▼       ▼       ▼
+┌─────────┐ ┌─────┐ ┌─────┐             ┌─────────┐ ┌─────┐ ┌─────┐
+│security │ │ api │ │data │    ...      │  perf   │ │test │ │style│
+└─────────┘ └─────┘ └─────┘             └─────────┘ └─────┘ └─────┘
+     │       │       │                       │       │       │
+     └───────┴───────┴───────────┬───────────┴───────┴───────┘
+                                 │
+                                 ▼
+┌─────────────────────────────────────────────────────────────────┐
+│                        OUTPUT SKILLS                             │
+├─────────────────────────────────────────────────────────────────┤
+│                    submit-github-review                          │
+│                 (Post review to GitHub API)                      │
+└─────────────────────────────────────────────────────────────────┘
+```
+
 ## Inputs
 
 | Input | Description |
 |-------|-------------|
-| `diff/PR` | The code changes to review |
+| `pr_reference` | PR number, short ref (owner/repo#123), or full URL |
+| `diff/PR` | The code changes to review (or retrieved automatically) |
 | `repo_context` | Language, framework, architecture patterns |
 | `focus_areas` | Optional: security, performance, correctness, etc. |
+| `auto_submit` | Whether to automatically submit review to GitHub (default: false) |
 
 ## Outputs
 
@@ -200,3 +253,87 @@ review_plan:
 ## Important
 
 This skill is **only** for triage and routing. Once the review plan is generated, invoke the specialist skills to perform the actual review.
+
+---
+
+## Full Pipeline Execution
+
+When triggered with "Review PR <number>", execute the full pipeline:
+
+### Phase 1: Input (Retrieve Diff)
+
+```yaml
+# For GitHub PRs
+skill: retrieve-diff-from-github-pr
+inputs:
+  owner: <from PR reference>
+  repo: <from PR reference>
+  pull_number: <from PR reference>
+outputs:
+  - pr_info
+  - files
+  - diff
+  - commit_id  # Needed for submit phase
+```
+
+### Phase 2: Triage (This Skill)
+
+Execute Steps 1-4 above to generate the review plan.
+
+### Phase 3: Review (Specialist Skills)
+
+Execute each specialist skill in the review plan:
+
+```yaml
+for each skill in review_plan:
+  invoke: <skill>
+  inputs:
+    diff: <from phase 1>
+    files: <relevant files for this skill>
+  collect: findings[]
+```
+
+### Phase 4: Output (Submit Review)
+
+```yaml
+skill: submit-github-review
+inputs:
+  owner: <from phase 1>
+  repo: <from phase 1>
+  pull_number: <from phase 1>
+  commit_id: <from phase 1>
+  findings: <aggregated from phase 3>
+  review_event: <determined by findings severity>
+outputs:
+  - review_url
+```
+
+### Pipeline Output
+
+```markdown
+## Review Complete
+
+**PR**: owner/repo#123
+**Review URL**: https://github.com/owner/repo/pull/123#pullrequestreview-12345
+
+### Summary
+
+| Severity | Count |
+|----------|-------|
+| 🔴 Blocker | 1 |
+| 🟡 Major | 2 |
+| 🔵 Minor | 3 |
+| ⚪ Nit | 2 |
+
+**Action**: REQUEST_CHANGES
+
+View the full review on GitHub: [PR #123](https://github.com/owner/repo/pull/123)
+```
+
+## Input/Output Skills Reference
+
+| Skill | Type | Purpose |
+|-------|------|---------|
+| `retrieve-diff-from-commit` | Input | Get diff from local git commits |
+| `retrieve-diff-from-github-pr` | Input | Get diff from GitHub PR via API |
+| `submit-github-review` | Output | Post review to GitHub PR |

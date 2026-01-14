@@ -2,11 +2,33 @@ Agent Skills for Code Review.
 
 These skills follow the [Agent Skills specification](https://agentskills.io/specification) so they can be used by any skills-compatible agent, including Claude Code and Codex CLI.
 
-## Overview
+## Quick Start
 
-This plugin provides a comprehensive code review system modeled after industry-leading tools like CodeRabbit, Cursor BugBot, and Greptile. It uses an **Orchestrator + Specialists** architecture:
+Review a GitHub PR with a single command:
 
 ```
+Review PR 123
+Review PR owner/repo#123  
+Review PR https://github.com/owner/repo/pull/123
+```
+
+This will automatically:
+1. Fetch the PR diff from GitHub
+2. Triage and assess risk
+3. Run appropriate specialist reviews
+4. Post the review to GitHub
+
+## Overview
+
+This plugin provides a comprehensive code review system modeled after industry-leading tools like CodeRabbit, Cursor BugBot, and Greptile. It uses an **Input → Orchestrator → Specialists → Output** pipeline architecture:
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                       INPUT SKILLS                           │
+│   retrieve-diff-from-github-pr  │  retrieve-diff-from-commit │
+└────────────────────────────────┬────────────────────────────┘
+                                 │
+                                 ▼
 ┌─────────────────────────────────────────────────────────────┐
 │                  codereview-orchestrator                     │
 │                (Triage & Route - nothing else)               │
@@ -17,6 +39,12 @@ This plugin provides a comprehensive code review system modeled after industry-l
 ┌─────────┐ ┌─────┐ ┌─────┐ ┌─────────┐ ┌─────┐ ┌─────┐ ┌─────┐
 │security │ │ api │ │data │ │concurr. │ │perf │ │test │ │style│
 └─────────┘ └─────┘ └─────┘ └─────────┘ └─────┘ └─────┘ └─────┘
+                           │
+                           ▼
+┌─────────────────────────────────────────────────────────────┐
+│                       OUTPUT SKILLS                          │
+│                    submit-github-review                      │
+└─────────────────────────────────────────────────────────────┘
 ```
 
 ## Installation
@@ -40,11 +68,18 @@ Copy the `skills/` directory into your Codex skills path (typically `~/.codex/sk
 
 ## Skills
 
+### 📥 Input Skills
+
+| Skill | Description | Use When |
+|-------|-------------|----------|
+| **retrieve-diff-from-github-pr** | Fetch PR diff and metadata via GitHub API | Reviewing GitHub PRs |
+| **retrieve-diff-from-commit** | Get diff from local git commits | Reviewing local changes |
+
 ### 🎯 Orchestrator
 
 | Skill | Description | Use When |
 |-------|-------------|----------|
-| **codereview-orchestrator** | Triage, assess risk, route to specialists. Does NOT review code. | Entry point for all reviews |
+| **codereview-orchestrator** | Triage, assess risk, route to specialists. Coordinates full pipeline. | Entry point for all reviews |
 
 ### 🔍 Specialists
 
@@ -62,6 +97,12 @@ Copy the `skills/` directory into your Codex skills path (typically `~/.codex/sk
 | **codereview-config** | - | Secrets, feature flags, environment | Config, env files |
 | **codereview-architect** | Greptile | Blast radius, dependencies, patterns | Core utilities, shared libs |
 
+### 📤 Output Skills
+
+| Skill | Description | Use When |
+|-------|-------------|----------|
+| **submit-github-review** | Post review findings to GitHub PR via API | Submitting review to GitHub |
+
 ### 📋 Methodology
 
 | Skill | Description |
@@ -70,23 +111,32 @@ Copy the `skills/` directory into your Codex skills path (typically `~/.codex/sk
 
 ## Recommended Workflow
 
-### Quick Review
+### One-Command Pipeline (GitHub PRs)
 ```
-1. Run codereview-orchestrator (triage & route)
-2. Run recommended specialists in order
+Review PR 123
+```
+This single command runs the full pipeline: fetch → triage → review → submit.
+
+### Quick Review (Local)
+```
+1. retrieve-diff-from-commit  → Get local diff
+2. codereview-orchestrator    → Triage & route
+3. Run recommended specialists in order
 ```
 
 ### Comprehensive Review
 ```
-1. codereview-orchestrator   → Triage and generate plan
-2. codereview-security       → Security issues
-3. codereview-correctness    → Logic bugs
-4. codereview-api            → Contract changes
-5. codereview-data           → Database safety
-6. codereview-concurrency    → Distributed concerns
-7. codereview-performance    → Optimization
-8. codereview-testing        → Test coverage
-9. codereview-style          → Final cleanup
+1. retrieve-diff-from-github-pr  → Fetch PR diff
+2. codereview-orchestrator       → Triage and generate plan
+3. codereview-security           → Security issues
+4. codereview-correctness        → Logic bugs
+5. codereview-api                → Contract changes
+6. codereview-data               → Database safety
+7. codereview-concurrency        → Distributed concerns
+8. codereview-performance        → Optimization
+9. codereview-testing            → Test coverage
+10. codereview-style             → Final cleanup
+11. submit-github-review         → Post review to GitHub
 ```
 
 ## Finding Schema
@@ -109,6 +159,18 @@ All specialist skills output findings in a consistent format:
 ```
 
 ## Feature Matrix
+
+### Pipeline Skills
+
+| Feature | GitHub PR Input | Commit Input | GitHub Submit |
+|---------|:---------------:|:------------:|:-------------:|
+| Fetch PR via API | ✅ | | |
+| Get Local Diff | | ✅ | |
+| Post Review | | | ✅ |
+| Inline Comments | | | ✅ |
+| Approve/Request Changes | | | ✅ |
+
+### Review Skills
 
 | Feature | Orchestrator | Security | Correct | API | Data | Concur | Perf | Observe | Test | Style | Config |
 |---------|:------------:|:--------:|:-------:|:---:|:----:|:------:|:----:|:-------:|:----:|:-----:|:------:|
@@ -155,6 +217,9 @@ All specialist skills output findings in a consistent format:
 | Low False Positives | ✅ | | ✅ | |
 | Self-hosted | ✅ | | | |
 | Customizable | ✅ | | | |
+| GitHub API Integration | ✅ | ✅ | ✅ | ✅ |
+| One-command Pipeline | ✅ | ✅ | | |
+| Local Commit Review | ✅ | | | |
 
 ## License
 
